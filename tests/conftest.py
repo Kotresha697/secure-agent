@@ -12,5 +12,7 @@ def reset_state():
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    monkeypatch.setenv("SECUREAGENT_DEVELOPMENT_MODE", "1")
+    monkeypatch.setenv("SECUREAGENT_ENABLE_RESET", "1")
     return TestClient(app)

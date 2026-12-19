@@ -52,3 +52,34 @@ def test_tool_schemas_advertise_runtime_constraints(client):
     assert progress["from"]["anyOf"][0]["pattern"] == r"^\d{4}-\d{2}-\d{2}$"
     assert progress["to"]["anyOf"][0]["pattern"] == r"^\d{4}-\d{2}-\d{2}$"
     assert tools["reschedule_session"]["parameters"]["properties"]["new_datetime"]["format"] == "date-time"
+
+
+def test_demo_config_is_development_only_and_exposes_minimal_identity(client, monkeypatch):
+    monkeypatch.delenv("SECUREAGENT_DEVELOPMENT_MODE")
+    assert client.get("/demo-config").status_code == 404
+
+    monkeypatch.setenv("SECUREAGENT_DEVELOPMENT_MODE", "1")
+    config = client.get("/demo-config")
+    assert config.status_code == 200
+    body = config.json()
+    assert body["now"] == "2026-12-21T10:00:00+05:30"
+    assert body["timezone"] == "Asia/Kolkata"
+    assert len(body["callers"]) == 33
+    assert {"caller_id": "ST001", "role": "teen", "display_name": "Ishaan Verma"} in body["callers"]
+    assert all(set(caller) == {"caller_id", "role", "display_name"} for caller in body["callers"])
+    assert "phone" not in config.text
+    assert "email" not in config.text
+
+
+def test_reset_requires_explicit_development_opt_in(client, monkeypatch):
+    from app.main import store
+
+    original_now = store.state["meta"]["now"]
+    store.state["meta"]["now"] = "changed"
+    monkeypatch.delenv("SECUREAGENT_ENABLE_RESET")
+
+    response = client.post("/reset")
+
+    assert response.status_code == 404
+    assert store.state["meta"]["now"] == "changed"
+    store.state["meta"]["now"] = original_now
